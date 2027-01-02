@@ -6,7 +6,7 @@
  * ⛔ Der Haken gilt EINER Gruppe: `familie = { frei, fach, marke }` steht ab dem Tipp am Termin und reist mit ihm. Hinaus geht er nur in dieses Fach, auf jedem eigenen Gerät. Das Fach ist kein Geheimnis: es ist die öffentliche Kennung, hinein kommt nur, wer den Schlüssel der Gruppe hat.
  * ⛔ Jedes Speichern nach einer Antwort des Servers prüft, ob das Gerät noch in derselben Gruppe ist.
  * ⛔ „abgl:familie“ (Kennung des Geräts, Buch, Merker) bleibt auf diesem Gerät: nie in die Sicherung, nie ins Heft. Zwei Geräte mit derselben Kennung schrieben denselben Zettel. Nur die Gruppe selbst reist im Heft (`x:familie`). */
-import { antwortGeben, buchNeu, dazunehmen, eigeneSetzen, familientermine, gruppe as gruppeVon, personWechseln } from '../kern/familie/familientermine.mjs';
+import { antwortGeben, buchNeu, dazunehmen, eigeneSetzen, familientermine, gruppe as gruppeVon, nochEinGeraet, personWechseln } from '../kern/familie/familientermine.mjs';
 import { fachAnlegen, gruppeLesen, gruppeNeu, gruppeText, hinlegen as zettelLegen, holen as zettelHolen, leuteDazu, merkNeu } from '../kern/familie/familiengruppe.mjs';
 import { Z, S } from './lage.mjs';
 import { lies, beiFremd } from './speicher.mjs';
@@ -42,7 +42,7 @@ async function ruf(server, pfad, o) {
 /* ---------- Was zu sehen ist ---------- */
 /** { bereit, wer, kann, akte: Fach des Portemonnaies, fach: das der Gruppe, heftFrage: Fach, für das neu gefragt wird, ich, leute, angebot: { text, fach, leute, akte }, zurueck: ebenso, eine hier verlassene oder abgelehnte, nur wenn das Gerät keine hat, termine, gezeigt: [uid, was die Gruppe gerade sieht], getippt, haengt, wartet, beendet, fehler } */
 export async function lage() {
-  const s = await lesen(), g = await gruppeLesen(s.gruppe), h = await A.hefte(), b = s.pid ? s.buch : null, t = b ? familientermine(b, heute()) : []; let angebot = null, zurueck = null;
+  const s = await lesen(), g = await gruppeLesen(s.gruppe), h = await A.hefte(), b = s.pid ? s.buch : null, t = (b ? familientermine(b, heute()) : []).filter((x) => !(x.meiner && s.geloescht.includes(x.uid))); let angebot = null, zurueck = null;
   for (const art of ['akte', 'eigen']) { const x = await gruppeLesen(h[art]); if (!x || x.fach === g?.fach || s.tot.includes(x.fach)) continue; const als = { text: h[art], fach: x.fach, leute: x.leute, akte: art === 'akte' ? h.akteFach : '' }; if (s.nein.includes(x.fach) || s.ersetzt.includes(x.fach)) { if (!g) zurueck ||= als; } else if (g || s.beendet || art === 'akte') angebot ||= als; }
   return { bereit: !!g && !!s.pid, wer: !!g && !s.pid, kann: h.eigen !== null || h.akte !== null, akte: h.akteFach, fach: g?.fach || '', heftFrage: g && s.pid && !angebot && h.akteFach && !h.akte && s.heft !== h.akteFach && (s.heft || s.heftFrage) ? h.akteFach : '', ich: s.pid ? { pid: s.pid, name: s.name } : null, leute: g ? ohne(leuteDazu(b ? gruppeVon(b) : [], g.leute), s.pid) : [], angebot, zurueck,
     termine: t, gezeigt: g ? t.map((x) => x.uid) : [], getippt: s.getippt, haengt: s.haengt, wartet: !!b && s.merk?.z !== b.ich.z, beendet: s.beendet && !g, fehler: s.fehler };
@@ -133,7 +133,7 @@ export async function hinlegen(da, eigen) {
     /* ⛔ Ohne Marke geht nur hinaus, was hier getippt ist oder in der Gruppe schon mir gehört. Führen zwei Menschen dieselben Zettel, machte sonst das Gerät des einen den Termin des anderen zu seinem. */
     for (const n of Z.notizen) if (n.familie && teilbar(n)) { const u = uid(n), m = n.familie.marke; if (!m && !x.getippt.includes(u) && !meine.has(u)) continue; je.set(u, n); eigene.set(u, { inhalt: { titel: kopfzeile(n), tag: n.tag, zeit: n.zeit, bisTag: n.bisTag, endeZeit: n.endeZeit }, frei: frei(n), fach: n.familie.fach || '', marke: m || null }); }
     if (eigen && [...je.values()].some((n) => !liegt(n, eigen.heft, eigen.an))) { warten = true; return x; }   /* seit Schritt 2 geändert: das gehört in die nächste Runde */
-    const r = eigeneSetzen(x.buch, eigene, { heute: heute(), fach: da, frisch: !eigen || eigen.an.Kalender, getippt: new Set(x.getippt), geloescht: new Set(x.geloescht) }); marken = r.marken;
+    const r = eigeneSetzen(x.buch, eigene, { heute: heute(), fach: da, frisch: eigen ? eigen.an.Kalender : !nochEinGeraet(x.buch), /* ohne eigenen Abgleich weiß dieses Gerät nicht, was auf einem zweiten derselben Person gilt: sonst setzten sich beide gegenseitig zurück */ getippt: new Set(x.getippt), geloescht: new Set(x.geloescht) }); marken = r.marken;
     for (const [u, marke] of marken) je.get(u).familie = { ...je.get(u).familie, marke };   /* ohne neue Zeit am Zettel: ein Tipp des Menschen geht immer vor (markenLeise in abgleich-teile.mjs) */
     const rest = x.getippt.filter((u) => eigene.get(u)?.fach !== da), weg = x.geloescht.filter((u) => !r.buch.ich.termine[u]?.weg); /* was diese Gruppe nie sah, bleibt gemerkt: vielleicht kommt man in die andere zurück */ if (r.buch === x.buch && !marken.size && rest.length === x.getippt.length && weg.length === x.geloescht.length && r.haengt.join() === x.haengt.join()) return x;
     return { ...x, buch: r.buch, haengt: r.haengt, getippt: rest, geloescht: weg };

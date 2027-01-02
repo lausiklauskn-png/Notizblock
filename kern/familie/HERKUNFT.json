@@ -1,8 +1,8 @@
 {
  "quelle": "lausiklauskn-png/meine-familienakte lib/",
- "stand": "9e50c1fbc9716efd09ef4f0d49b7e011e2916358",
+ "stand": "ff941dad2456441a5d8004663bcbf9a841e515cf",
  "dateien": {
-  "familientermine.mjs": "0f91dd54de8d1b668a8b115b3c502cd56e14cfca624ac5618a0fcf5d5280bc91",
+  "familientermine.mjs": "9e79ddb7ecef08d45e366cfaefb6be4dda82c08920766b3f52fb5802442a4f5f",
   "familiengruppe.mjs": "3d4d19b14bba531a69dc1ee3671fc70ef0755381c2b2c9d3cca46fe4862e2a84"
  }
 }
